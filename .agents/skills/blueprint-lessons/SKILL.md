@@ -16,7 +16,7 @@ description: >-
 A test protects the one place it checks. A lesson protects every place an agent could repeat the mistake — but only if
 it lives where the next agent working on that code will meet it.
 
-**Read first:** the rule-versus-procedure split in `AGENTS.md` › _Where the rules live_ and the comment gates in
+**Read first:** the rule-versus-procedure split in `AGENTS.md` › _Working With Developers_ › _Documentation_ and the comment gates in
 [`blueprint.comments`](../../instructions/blueprint.comments.instructions.md). Decisions — a trade-off that was
 chosen — are [`blueprint-decisions`](../blueprint-decisions/SKILL.md), not this.
 
@@ -52,7 +52,7 @@ following. Growth is the failure mode to guard against, not forgetting.
    if an agent could make it again elsewhere, the lesson needs a home (§2). One earlier fix of a different cause in the
    same file does not.
 
-4. **Regression test** per [`ha-testing`](../ha-testing/SKILL.md).
+4. **Regression test** per `haci-testing`.
 
 ## 2. Where a lesson goes
 
@@ -151,7 +151,7 @@ than mid-task.
 - **A rule found false while editing the code it governs** is fixed in that change.
 - **After a template-sync pull request or a Home Assistant version bump**, check the project's own files against the
   shipped ones they extend: a shipped file may now cover them, or contradict them.
-- **Prune** whenever a rule goes in, and with every release review ([`ha-quality-review`](../ha-quality-review/SKILL.md)):
+- **Prune** whenever a rule goes in, and with every release review (`haci-quality-review`):
   a rule a check now enforces, or that the code no longer needs, goes; bullets that state one rule twice merge. Past
   about fifteen bullets in one `## Traps`, consolidate before adding. A shorter set that is followed beats a complete
   one that is not.

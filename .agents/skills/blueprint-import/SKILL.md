@@ -4,12 +4,13 @@ description: >-
   Migrate an existing Home Assistant custom integration into the blueprint's structure and tooling without
   breaking the installations already running it. Use when asked to "import my integration", "migrate my existing
   integration into the blueprint", "adopt the blueprint in my repository", "move my custom component over",
-  "restructure my integration to match this layout", or when switching from another template such as the upstream
-  ludeeus one. Covers what must stay byte-identical, the git strategy, the phase order that keeps every step
-  revertable, the stock-taking audit, and applying this project's rules to legacy code. SYMPTOMS — load this if you are about to: change the integration's domain during the move; run
-  the whole migration as one commit; restructure packages before the imported code is green; let an automated
-  rename touch unique IDs or translation keys; let the import become a rewrite; start editing without a
-  record of the current entity IDs; or merge old agent instructions into `AGENTS.md`.
+  "restructure my integration to match this layout", or when switching from another template. Covers what must
+  stay byte-identical, the git strategy, the phase order that keeps every step revertable, the stock-taking audit,
+  and applying this project's rules to legacy code. SYMPTOMS — load this if you are about to: change the
+  integration's domain during the move; run the whole migration as one commit; restructure packages before the
+  imported code is green; let an automated rename touch unique IDs or translation keys; let the import become a
+  rewrite; start editing without a record of the current entity IDs; or merge old agent instructions into
+  `AGENTS.md`.
 ---
 
 # Import an existing integration
@@ -44,7 +45,7 @@ planned without them optimises for the wrong constraint.
    whether it uses discovery.
 
 This file is the acceptance test for phases 4 to 6. Nothing in it may change without an explicit decision under
-[`ha-breaking-changes`](../ha-breaking-changes/SKILL.md).
+`haci-breaking-changes`.
 
 ## Phase 1 — Repository, then `initialize.sh`
 
@@ -69,6 +70,11 @@ which it sets itself from the target.
 `initialize.sh` normally refuses to run outside a fresh single-commit template clone; `--force` is required here. Use
 `--dry-run` first.
 
+**Before the first dev container rebuild**, tell the developer that it mounts the blueprint's volumes: the old
+repository's `~/.claude`, `~/.codex` and similar volumes stay on the host, unmounted, with the agents' login, session
+history and memory in them. `script/import-overlay` lists the ones it replaces. Have them copy what they want to keep —
+at least `~/.claude/projects/<workspace>/` — to `.local/` first, and back after the rebuild.
+
 ## Phase 2 — Drop the code in unchanged, and get it green
 
 With the overlay, the integration folder never left — skip to making it green. With options B or C, copy
@@ -91,6 +97,12 @@ script/test
 Reconcile `manifest.json` → `requirements` with the root `requirements.txt`, and restore any `hacs.json` fields the
 old repository had that `initialize.sh` did not carry over ([`blueprint-tooling`](../blueprint-tooling/SKILL.md)).
 
+The overlaid `.claude/settings.json` denies agents some files an import has to adapt: everything under
+`.github/workflows/` and `.github/actions/`, `release-please-config.json`, `script/version`, `script/release-notes`,
+the agent settings and hooks, and `.git/`. Do not work around the deny. Write each such change as a patch in
+`.agents/scratch/` and have the developer apply it with `git apply`; say so at the start of the phase, not when the
+first edit is refused.
+
 **Verify against phase 0 and commit.** This checkpoint — old code, new tooling, everything green — is the fallback
 every later phase can be reverted to. Reaching it is the milestone worth reporting.
 
@@ -100,7 +112,7 @@ The phase 2 checkpoint is the only moment where the whole integration is in fron
 changed yet. Audit it here and the result is an inventory of what you inherited; audit it at the end and it is a
 verdict on your own work.
 
-Run a full audit with [`ha-quality-review`](../ha-quality-review/SKILL.md) against the imported code. Then sort every
+Run a full audit with `haci-quality-review` against the imported code. Then sort every
 finding — the sorting, not the audit, is what makes the result usable:
 
 | Bucket       | What lands in it                                                                                                   | What happens to it                                      |
@@ -112,7 +124,7 @@ finding — the sorting, not the audit, is what makes the result usable:
 **Costly findings are batched, not dripped.** Five releases that each rename a few entities cost users five
 interruptions; one release that renames them all, with a migration and a changelog entry they can act on, costs one.
 Collect them, present them together, and let the developer choose the release
-([`ha-breaking-changes`](../ha-breaking-changes/SKILL.md)).
+(`haci-breaking-changes`).
 
 Turn the result into a phased plan in `.agents/scratch/` (`haci-planning`, where the plugin is on) — phases 4 to 7
 then execute it. Weigh it against what the interview established: an integration with thousands of installations whose
@@ -129,9 +141,9 @@ phase 2 checkpoint you may still need to fall back to.
 ## Phase 4 — Modernise the APIs, and nothing else
 
 Old integrations accumulate APIs that Home Assistant has since deprecated or removed. Fix those now, while the file
-layout is still familiar and a diff is easy to read. [`ha-modern-apis`](../ha-modern-apis/SKILL.md) carries the full
-table; the ones that show up in nearly every legacy integration, together with the upstream-template patterns worth
-recognising, are in [`references/legacy-patterns.md`](references/legacy-patterns.md).
+layout is still familiar and a diff is easy to read. `haci-modern-apis` carries the full table; the ones that show up in
+nearly every legacy integration, together with the patterns common in template-based integrations, are
+in [`references/legacy-patterns.md`](references/legacy-patterns.md).
 
 This phase is strictly behaviour-preserving. Resist every improvement that changes what a user observes — note it for
 later instead. Commit separately from phase 5.
@@ -139,14 +151,17 @@ later instead. Commit separately from phase 5.
 ## Phase 5 — Restructure into the blueprint layout
 
 Only now move code into `api/`, `coordinator/`, `entity/`, `config_flow_handler/`, `<platform>/`, `service_actions/`,
-`utils/` as described in `docs/development/ARCHITECTURE.md` and the "Integration Structure" section of
+`utils/` and, where the integration computes, `logic/`, as described in `docs/development/ARCHITECTURE.md` and the
+"Integration Structure" section of
 [`AGENTS.md`](../../../AGENTS.md).
 
-This is file movement and import rewriting, not redesign. Two things to be deliberate about:
+This is file movement and import rewriting, not redesign. Three things to be deliberate about:
 
 - The blueprint keeps a thin `config_flow.py` shim at the top level and the real flow in `config_flow_handler/`.
   Home Assistant discovers the flow through the shim, so it must stay.
 - One entity class per file. Splitting a large platform module is the main real work of this phase.
+- `api/` and `logic/` must stay free of Home Assistant, which `script/architecture-check` enforces
+  ([`blueprint.logic`](../../instructions/blueprint.logic.instructions.md)); what cannot be stays in `coordinator/`.
 
 After moving, re-run the full validation and re-verify the phase 0 contract. Unique IDs and translation keys are the
 things most easily lost in a bulk rename.
@@ -168,7 +183,7 @@ cannot express — apply it as a review pass, file type by file type, using the 
 
 **Each of these can be a breaking change.** Adding a `translation_key` to an entity that had `name=` changes its
 name, and adding a missing `state_class` changes its statistics. Check every one against the phase 0 contract and
-raise it with the developer before implementing — see [`ha-breaking-changes`](../ha-breaking-changes/SKILL.md).
+raise it with the developer before implementing — see `haci-breaking-changes`.
 
 The phase 3 backlog says which of these this repository actually has, and which bucket each one fell into — work from
 that. The table above is what to look for when no audit was run.
@@ -179,12 +194,12 @@ already stand on their own.
 ## Phase 7 — Tests, review, release
 
 - Add tests for whatever the old repository had none of, starting with the config flow and one platform
-  ([`ha-testing`](../ha-testing/SKILL.md)).
-- Re-run [`ha-quality-review`](../ha-quality-review/SKILL.md). It now measures what the import produced rather than
+  (`haci-testing`).
+- Re-run `haci-quality-review`. It now measures what the import produced rather than
   what it inherited, so compare it against the phase 3 audit and say what moved.
 - Start Home Assistant with the **existing** `config/.storage` and confirm the entry loads, the entity IDs are
   unchanged and history is intact. A mocked suite cannot prove this.
-- Release under [`ha-release`](../ha-release/SKILL.md). If anything in the phase 0 contract did change, it needs a
+- Release under [`blueprint-release`](../blueprint-release/SKILL.md). If anything in the phase 0 contract did change, it needs a
   `BREAKING CHANGE:` footer and a migration note for users.
 
 Report which verification actually happened and which did not ([`AI_POLICY.md`](../../../AI_POLICY.md)).
@@ -197,7 +212,8 @@ stated. Run `haci-grill` before it, not after.
 Importing happens once. Afterwards this skill is dead weight in every session:
 
 1. Delete `.agents/skills/blueprint-import/`.
-2. Remove its rows from the catalogues in `.agents/skills/README.md` and `AGENTS.md`.
+2. Remove its rows from the catalogue in `AGENTS.md`. Leave `.agents/skills/README.md` alone: template sync
+   restores its rows anyway, and `script/skills-check` accepts a link to a skill step 3 lists.
 3. Add `.agents/skills/blueprint-import/` to `.templatesyncignore`, or the next weekly template-sync pull request
    restores it.
 
